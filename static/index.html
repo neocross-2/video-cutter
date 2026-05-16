@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>video-cutter</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <section id="upload">
+    <h1>video-cutter</h1>
+
+    <div class="mode-selector">
+      <label class="mode-card">
+        <input type="radio" name="mode" value="format" checked>
+        <div class="mode-body">
+          <h3>SRT編集 + カット判定 <span class="badge">推奨</span></h3>
+          <p>AIが書き言葉化・<code>( )</code>補完・<code>[CUT]</code>マーカー付与を一括で実行。Vrewエージェント用の英語指示書も同時出力します。</p>
+          <p class="meta">入力: SRT 1ファイル / 出力: formatted_with_cuts.srt + cut_instructions_en.txt</p>
+        </div>
+      </label>
+
+      <label class="mode-card">
+        <input type="radio" name="mode" value="merge">
+        <div class="mode-body">
+          <h3>結合判定 (モード3a)</h3>
+          <p>連続する未完結ブロックを1クリップに統合する候補を <code>[MERGE-START/MID/END]</code> マーカーで提案。Vrewエージェント用の<b>2段階</b>指示書(Step 1: 実行 / Step 2: マーカー削除)を出力します。</p>
+          <p class="meta">入力: SRT(モード2+カット実行後を推奨) / 出力: srt_with_merges.srt + merge_instructions_en.txt</p>
+        </div>
+      </label>
+
+      <label class="mode-card">
+        <input type="radio" name="mode" value="split">
+        <div class="mode-body">
+          <h3>改行・分割判定 (モード3b)</h3>
+          <p>長いブロックに改行を直接適用 + 強調用のクリップ分割候補を <code>[SPLIT]</code> マーカーで提案。Vrewエージェント用の<b>2段階</b>指示書も出力します。</p>
+          <p class="meta">入力: SRT(モード3a+結合実行後を推奨) / 出力: srt_with_layout.srt + split_instructions_en.txt</p>
+        </div>
+      </label>
+
+      <label class="mode-card">
+        <input type="radio" name="mode" value="cut">
+        <div class="mode-body">
+          <h3>動画自動カット</h3>
+          <p>mp4とSRTを受け取り、AIが判定した区間を ffmpeg でカットします。</p>
+          <p class="meta">入力: mp4 + SRT / 所要: 1〜2分</p>
+        </div>
+      </label>
+    </div>
+
+    <!-- モード1: mp4 + SRT -->
+    <div id="dropzone-cut" class="dropzone" hidden>
+      <p class="hint">ここに mp4 と SRT を両方ドロップ</p>
+      <div class="slots">
+        <div class="slot" id="slot-mp4">
+          <span class="label">mp4</span>
+          <span class="name" data-empty="未選択">未選択</span>
+          <button type="button" class="pick" data-for="mp4">選ぶ</button>
+        </div>
+        <div class="slot" id="slot-srt">
+          <span class="label">SRT</span>
+          <span class="name" data-empty="未選択">未選択</span>
+          <button type="button" class="pick" data-for="srt">選ぶ</button>
+        </div>
+      </div>
+      <input type="file" id="file-mp4" accept="video/mp4,.mp4" hidden>
+      <input type="file" id="file-srt" accept=".srt" hidden>
+    </div>
+
+    <!-- モード2/3: SRTのみ(両モードで共有) -->
+    <div id="dropzone-format" class="dropzone">
+      <p class="hint">ここに SRT をドロップ</p>
+      <div class="slots">
+        <div class="slot" id="slot-srt-only">
+          <span class="label">SRT</span>
+          <span class="name" data-empty="未選択">未選択</span>
+          <button type="button" class="pick" data-for="srt-only">選ぶ</button>
+        </div>
+      </div>
+      <input type="file" id="file-srt-only" accept=".srt" hidden>
+    </div>
+
+    <div class="actions">
+      <button id="start" type="button" disabled>処理開始</button>
+    </div>
+    <p id="upload-error" class="error" hidden></p>
+  </section>
+
+  <section id="progress" hidden>
+    <h2>処理中</h2>
+    <div class="spinner" aria-hidden="true"></div>
+    <p id="step">準備中...</p>
+  </section>
+
+  <section id="done" hidden>
+    <h2>完了しました</h2>
+    <ul id="stats"></ul>
+    <div id="completion-list-wrap" hidden>
+      <h3 class="cuts-title">( ) AI補完</h3>
+      <ul id="completion-list"></ul>
+    </div>
+    <div id="cut-list-wrap" hidden>
+      <h3 class="cuts-title">[CUT] 削除候補</h3>
+      <ul id="cut-list"></ul>
+    </div>
+    <div id="merge-list-wrap" hidden>
+      <h3 class="cuts-title">[MERGE] 結合候補グループ</h3>
+      <ul id="merge-list"></ul>
+    </div>
+    <div id="split-list-wrap" hidden>
+      <h3 class="cuts-title">[SPLIT] 分割候補</h3>
+      <ul id="split-list"></ul>
+    </div>
+    <div id="downloads-wrap" hidden>
+      <h3 class="cuts-title">ダウンロード</h3>
+      <div id="downloads"></div>
+    </div>
+    <div id="next-steps" hidden>
+      <h3 class="cuts-title">次のステップ</h3>
+      <ol id="next-steps-list"></ol>
+    </div>
+    <div class="actions">
+      <button id="open" type="button">出力フォルダを開く</button>
+      <button id="again" type="button" class="secondary">もう一本処理する</button>
+    </div>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
